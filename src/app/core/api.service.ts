@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 import {
+  Category,
   EventDraft,
   ManagedUser,
   Recipient,
@@ -11,7 +12,7 @@ import {
   Role,
   UploadBatch,
   UploadResult,
-  UtsavEvent,
+  CalendarEvent,
 } from '../models';
 
 /** Thin typed wrapper around the REST API. */
@@ -21,17 +22,17 @@ export class ApiService {
   private readonly url = environment.apiUrl;
 
   // ---- Events ----
-  getEvents(from: string, to: string): Observable<UtsavEvent[]> {
-    return this.http.get<UtsavEvent[]>(`${this.url}/events`, { params: { from, to } });
+  getEvents(from: string, to: string): Observable<CalendarEvent[]> {
+    return this.http.get<CalendarEvent[]>(`${this.url}/events`, { params: { from, to } });
   }
-  searchEvents(q: string): Observable<UtsavEvent[]> {
-    return this.http.get<UtsavEvent[]>(`${this.url}/events/search`, { params: { q } });
+  searchEvents(q: string): Observable<CalendarEvent[]> {
+    return this.http.get<CalendarEvent[]>(`${this.url}/events/search`, { params: { q } });
   }
-  createEvent(draft: EventDraft): Observable<UtsavEvent> {
-    return this.http.post<UtsavEvent>(`${this.url}/events`, draft);
+  createEvent(draft: EventDraft): Observable<CalendarEvent> {
+    return this.http.post<CalendarEvent>(`${this.url}/events`, draft);
   }
-  updateEvent(id: number, draft: EventDraft): Observable<UtsavEvent> {
-    return this.http.put<UtsavEvent>(`${this.url}/events/${id}`, draft);
+  updateEvent(id: number, draft: EventDraft): Observable<CalendarEvent> {
+    return this.http.put<CalendarEvent>(`${this.url}/events/${id}`, draft);
   }
   deleteEvent(id: number): Observable<void> {
     return this.http.delete<void>(`${this.url}/events/${id}`);
@@ -46,6 +47,20 @@ export class ApiService {
   }
   deleteUpload(id: number): Observable<void> {
     return this.http.delete<void>(`${this.url}/admin/uploads/${id}`);
+  }
+
+  // ---- Categories (everyone reads them, only admins change them) ----
+  getCategories(): Observable<Category[]> {
+    return this.http.get<Category[]>(`${this.url}/categories`);
+  }
+  createCategory(category: { name: string; color: string }): Observable<Category> {
+    return this.http.post<Category>(`${this.url}/categories`, category);
+  }
+  updateCategory(id: number, category: { name: string; color: string }): Observable<Category> {
+    return this.http.put<Category>(`${this.url}/categories/${id}`, category);
+  }
+  deleteCategory(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.url}/categories/${id}`);
   }
 
   // ---- Recipients ----

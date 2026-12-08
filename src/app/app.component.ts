@@ -19,6 +19,7 @@ import { EventDetailComponent } from './ui/event-detail.component';
 import { EventEditorComponent } from './ui/event-editor.component';
 import { LoginComponent } from './ui/login.component';
 import { ReminderEmailsComponent } from './ui/reminder-emails.component';
+import { SettingsAdminComponent } from './ui/settings-admin.component';
 import { SearchOverlayComponent } from './ui/search-overlay.component';
 import { UploadsAdminComponent } from './ui/uploads-admin.component';
 import { UsersAdminComponent } from './ui/users-admin.component';
@@ -53,6 +54,7 @@ const SLIDE_IN_MS = 230;
     SearchOverlayComponent,
     UsersAdminComponent,
     UploadsAdminComponent,
+    SettingsAdminComponent,
     AlertDialogComponent,
   ],
   template: `
@@ -87,7 +89,7 @@ const SLIDE_IN_MS = 230;
 
           <span class="spacer"></span>
 
-          <button class="icon-btn" (click)="store.searchOpen.set(true)" aria-label="Search utsavs">
+          <button class="icon-btn" (click)="store.searchOpen.set(true)" aria-label="Search events">
             <app-icon name="search" />
           </button>
           <button class="icon-btn today-btn" (click)="store.goToday()" aria-label="Go to today">
@@ -113,6 +115,8 @@ const SLIDE_IN_MS = 230;
             <app-users-admin />
           } @else if (store.section() === 'uploads' && store.auth.isAdmin()) {
             <app-uploads-admin />
+          } @else if (store.section() === 'settings' && store.auth.isAdmin()) {
+            <app-settings-admin />
           } @else {
             @switch (store.view()) {
               @case ('month') {
@@ -130,9 +134,9 @@ const SLIDE_IN_MS = 230;
       </main>
 
       @if (store.section() === 'calendar') {
-        <button class="fab" (click)="store.openNew()" aria-label="Create utsav">
+        <button class="fab" (click)="store.openNew()" aria-label="Create event">
           <app-icon name="add" />
-          <span class="fab-label">New utsav</span>
+          <span class="fab-label">New event</span>
         </button>
       }
 

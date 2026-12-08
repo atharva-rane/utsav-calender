@@ -3,6 +3,7 @@ import { firstValueFrom } from 'rxjs';
 import {
   addDays,
   addMonths,
+  dayDiff,
   daysFrom,
   endOfMonth,
   parseYmd,
@@ -13,14 +14,17 @@ import {
 } from '../date-utils';
 import {
   CalendarView,
+  Category,
   Day,
   EventDraft,
   Recipient,
   Reminder,
   ReminderDraft,
-  UtsavEvent,
+  CalendarEvent,
 } from '../models';
+import { lastDay } from '../event-utils';
 import { groupReminders } from '../reminder-utils';
+import { inkFor } from './palette';
 import { ApiService } from './api.service';
 import { AuthService } from './auth.service';
 
@@ -30,7 +34,7 @@ interface DateWindow {
 }
 
 export type Panel = 'picker' | 'recipients' | 'account';
-export type Section = 'calendar' | 'users' | 'uploads';
+export type Section = 'calendar' | 'users' | 'uploads' | 'settings';
 
 /** A message the person must acknowledge (used for "already exists" warnings). */
 export interface AlertBox {
@@ -39,7 +43,7 @@ export interface AlertBox {
   items?: string[];
 }
 
-const NO_EVENTS: UtsavEvent[] = [];
+const NO_EVENTS: CalendarEvent[] = [];
 const SCHEDULE_PAGE_MONTHS = 3;
 const SCHEDULE_MAX_MONTHS = 36;
 const TOAST_MS = 2600;
@@ -80,9 +84,11 @@ export class CalendarStore {
   readonly section = signal<Section>('calendar');
 
   // ---- Data ----
-  readonly events = signal<UtsavEvent[]>([]);
+  readonly events = signal<CalendarEvent[]>([]);
   readonly reminders = signal<Reminder[]>([]);
   readonly recipients = signal<Recipient[]>([]);
+  /** Colour-coded categories (everyone reads them; only admins change them). */
+  readonly categories = signal<Category[]>([]);
   readonly loading = signal(false);
   readonly toast = signal('');
 
@@ -90,10 +96,10 @@ export class CalendarStore {
   readonly drawerOpen = signal(false);
   readonly searchOpen = signal(false);
   readonly panel = signal<Panel | null>(null);
-  /** Date (YYYY-MM-DD) whose utsavs are listed in the day sheet, opened from the month view. */
+  /** Date (YYYY-MM-DD) whose events are listed in the day sheet, opened from the month view. */
   readonly daySheet = signal<string | null>(null);
   /** Event shown in the details sheet. */
-  readonly selected = signal<UtsavEvent | null>(null);
+  readonly selected = signal<CalendarEvent | null>(null);
   /** Event being created/edited in the editor. */
   readonly draft = signal<EventDraft | null>(null);
 
@@ -124,19 +130,31 @@ export class CalendarStore {
   readonly title = computed(() => this.anchor().toLocaleDateString('en', { month: 'long' }));
   readonly titleYear = computed(() => this.anchor().getFullYear());
 
-  /** How many utsavs fall in the month being looked at (shown under the month grid). */
+  /** How many events happen (at least partly) in the month being looked at. */
   readonly monthCount = computed(() => {
     const month = this.cursor();
-    return this.events().filter((e) => {
-      const date = parseYmd(e.date);
-      return date.getFullYear() === month.getFullYear() && date.getMonth() === month.getMonth();
-    }).length;
+    const first = toYmd(startOfMonth(month));
+    const last = toYmd(endOfMonth(month));
+    return this.events().filter((e) => e.date <= last && lastDay(e) >= first).length;
   });
 
-  /** Events grouped by day, each day sorted all-day first, then by time. */
+  /** Categories by id, for quick colour lookups while drawing events. */
+  private readonly categoryById = computed(
+    () => new Map(this.categories().map((category) => [category.id, category])),
+  );
+
+  /**
+   * Events grouped by day, each day sorted all-day first, then by time. An event that lasts
+   * several days appears on every one of its days.
+   */
   readonly eventsByDay = computed(() => {
-    const byDay: Record<string, UtsavEvent[]> = {};
-    for (const event of this.events()) (byDay[event.date] ??= []).push(event);
+    const byDay: Record<string, CalendarEvent[]> = {};
+    for (const event of this.events()) {
+      const days = dayDiff(event.date, lastDay(event));
+      for (let i = 0; i <= days; i++) {
+        (byDay[i === 0 ? event.date : toYmd(addDays(parseYmd(event.date), i))] ??= []).push(event);
+      }
+    }
     for (const list of Object.values(byDay)) {
       list.sort((a, b) => (a.time ?? '').localeCompare(b.time ?? '') || a.id - b.id);
     }
@@ -168,6 +186,7 @@ export class CalendarStore {
     this.ready.set(true);
     this.loadReminders();
     this.loadRecipients();
+    this.loadCategories();
   }
 
   /** Forget everything that belongs to the previous user. */
@@ -178,6 +197,7 @@ export class CalendarStore {
     this.events.set([]);
     this.reminders.set([]);
     this.recipients.set([]);
+    this.categories.set([]);
     this.loading.set(false);
     this.drawerOpen.set(false);
     this.searchOpen.set(false);
@@ -192,7 +212,22 @@ export class CalendarStore {
     this.cursor.set(startOfDay(new Date()));
   }
 
-  eventsOn(key: string): UtsavEvent[] {
+  /** The colour of an event's category, or null when it has none (default colours apply). */
+  colorOf(event: Pick<CalendarEvent, 'category_id'>): string | null {
+    return (event.category_id && this.categoryById().get(event.category_id)?.color) || null;
+  }
+
+  /** Readable text colour (white or dark) on top of the event's category colour. */
+  inkOf(event: Pick<CalendarEvent, 'category_id'>): string | null {
+    const color = this.colorOf(event);
+    return color ? inkFor(color) : null;
+  }
+
+  categoryName(event: Pick<CalendarEvent, 'category_id'>): string {
+    return (event.category_id && this.categoryById().get(event.category_id)?.name) || '';
+  }
+
+  eventsOn(key: string): CalendarEvent[] {
     return this.eventsByDay()[key] ?? NO_EVENTS;
   }
 
@@ -239,7 +274,7 @@ export class CalendarStore {
     this.panel.set(null);
   }
 
-  /** Show the utsavs of one date (with details, edit and delete) - used by the month view. */
+  /** Show the events of one date (with details, edit and delete) - used by the month view. */
   openDay(date: Date): void {
     this.daySheet.set(toYmd(date));
   }
@@ -324,10 +359,15 @@ export class CalendarStore {
     );
     this.loadReminders();
     this.loadRecipients();
+    this.loadCategories();
   }
 
   private loadReminders(): void {
     this.api.getReminders().subscribe({ next: (list) => this.reminders.set(list) });
+  }
+
+  private loadCategories(): void {
+    this.api.getCategories().subscribe({ next: (list) => this.categories.set(list) });
   }
 
   private loadRecipients(): void {
@@ -336,11 +376,11 @@ export class CalendarStore {
 
   // ===================== Overlays =====================
 
-  openEvent(event: UtsavEvent): void {
+  openEvent(event: CalendarEvent): void {
     this.selected.set(event);
   }
 
-  /** Start a new utsav. Opened from the day sheet, the editor returns to it afterwards. */
+  /** Start a new event. Opened from the day sheet, the editor returns to it afterwards. */
   openNew(date = this.defaultDate(), time = ''): void {
     this.returnDay = this.daySheet();
     this.daySheet.set(null);
@@ -349,18 +389,26 @@ export class CalendarStore {
     this.draft.set({
       title: '',
       date,
+      end_date: '',
       time,
+      end_time: '',
+      category_id: null,
       location: '',
       description: '',
       shared: this.auth.isAdmin(),
     });
   }
 
-  editEvent(event: UtsavEvent): void {
+  editEvent(event: CalendarEvent): void {
     this.returnDay = this.daySheet();
     this.daySheet.set(null);
     this.selected.set(null);
-    this.draft.set({ ...event, time: event.time ?? '' });
+    this.draft.set({
+      ...event,
+      time: event.time ?? '',
+      end_date: event.end_date ?? '',
+      end_time: event.end_time ?? '',
+    });
   }
 
   editSelected(): void {
@@ -397,7 +445,7 @@ export class CalendarStore {
   async saveEvent(draft: EventDraft, reminders: ReminderDraft[]): Promise<void> {
     let eventId = draft.id;
 
-    // A read-only (shared) utsav is never sent back; only this user's reminders are saved.
+    // A read-only (shared) event is never sent back; only this user's reminders are saved.
     if (!eventId || draft.editable !== false) {
       const saved = await firstValueFrom(
         eventId ? this.api.updateEvent(eventId, draft) : this.api.createEvent(draft),
@@ -461,7 +509,7 @@ export class CalendarStore {
   }
 
   /** Open a search result: jump to its date and show its details. */
-  showSearchResult(event: UtsavEvent): void {
+  showSearchResult(event: CalendarEvent): void {
     this.cursor.set(parseYmd(event.date));
     this.searchOpen.set(false);
     this.selected.set(event);
@@ -482,6 +530,27 @@ export class CalendarStore {
         this.fail(error);
       },
     });
+  }
+
+  // ===================== Categories (admin) =====================
+
+  async addCategory(name: string, color: string): Promise<void> {
+    const created = await firstValueFrom(this.api.createCategory({ name, color }));
+    this.categories.update((list) => [...list, created]);
+  }
+
+  async updateCategory(id: number, name: string, color: string): Promise<void> {
+    const saved = await firstValueFrom(this.api.updateCategory(id, { name, color }));
+    this.categories.update((list) => list.map((c) => (c.id === id ? saved : c)));
+  }
+
+  /** Events keep existing; they go back to the default colours. */
+  async deleteCategory(id: number): Promise<void> {
+    await firstValueFrom(this.api.deleteCategory(id));
+    this.categories.update((list) => list.filter((c) => c.id !== id));
+    this.events.update((list) =>
+      list.map((e) => (e.category_id === id ? { ...e, category_id: null } : e)),
+    );
   }
 
   // ===================== Admin =====================
@@ -505,7 +574,7 @@ export class CalendarStore {
   fail(error: unknown): void {
     // "Already exists" needs a clear, blocking warning rather than a toast that fades away.
     if ((error as { status?: number })?.status === 409) {
-      return this.alert('Already exists', this.errorMessage(error, 'This utsav already exists.'));
+      return this.alert('Already exists', this.errorMessage(error, 'This event already exists.'));
     }
     this.say(this.errorMessage(error, 'Something went wrong'));
   }

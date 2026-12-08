@@ -34,7 +34,7 @@ const TIME_GROUPS = [
 ];
 const STANDARD_SLOTS = new Set(TIME_GROUPS.flatMap((group) => group.slots));
 
-/** Shortcuts, counted back from the day of the utsav. */
+/** Shortcuts, counted back from the day of the event. */
 const QUICK_DATES = [
   { label: 'On the day', daysBefore: 0 },
   { label: '1 day before', daysBefore: 1 },
@@ -116,7 +116,7 @@ const byClock = (a: string, b: string) => a.localeCompare(b);
 
         <div class="rp-key">
           <span><i class="k-sel"></i> Reminder</span>
-          <span><i class="k-event"></i> Day of utsav</span>
+          <span><i class="k-event"></i> Day of event</span>
           <span><i class="k-saved"></i> Already set</span>
         </div>
       </div>
@@ -224,7 +224,7 @@ const byClock = (a: string, b: string) => a.localeCompare(b);
 export class ReminderPickerComponent {
   protected readonly store = inject(CalendarStore);
 
-  /** Day of the utsav (YYYY-MM-DD); reminders cannot be set after it. */
+  /** Day of the event (YYYY-MM-DD); reminders cannot be set after it. */
   readonly eventDate = input('');
   /** Dates that already have saved reminders, marked on the calendar. */
   readonly taken = input<string[]>([]);
@@ -258,7 +258,7 @@ export class ReminderPickerComponent {
   constructor() {
     effect(() => this.rows.set(this.output()));
 
-    // Follow the utsav's date: show its month, and drop reminder dates that fall after it.
+    // Follow the event's date: show its month, and drop reminder dates that fall after it.
     effect(() => {
       const date = this.eventDate();
       untracked(() => {

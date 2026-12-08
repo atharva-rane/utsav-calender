@@ -8,12 +8,12 @@ import {
 } from '@angular/core';
 import { CalendarStore } from '../core/calendar.store';
 import { formatLongDate, formatTime, parseYmd } from '../date-utils';
-import { eventKind } from '../event-utils';
+import { eventKind, isMultiDay, rangeText, timeText } from '../event-utils';
 import { IconComponent } from '../shared/icon.component';
 
 /**
- * Opens when a date is tapped in the month view. Every utsav of that day is shown with its full
- * details. Your own utsavs have Edit and Delete; the admin's shared ones are read-only, but you
+ * Opens when a date is tapped in the month view. Every event of that day is shown with its full
+ * details. Your own events have Edit and Delete; the admin's shared ones are read-only, but you
  * can still set your own reminders on them.
  */
 @Component({
@@ -37,9 +37,17 @@ import { IconComponent } from '../shared/icon.component';
 
         <div class="day-list">
           @for (event of events(); track event.id) {
-            <article class="ev-card" [class]="'ev-card kind-' + kind(event)">
+            <article
+              [class]="'ev-card kind-' + kind(event)"
+              [class.has-cat]="!!store.colorOf(event)"
+              [style.--cat]="store.colorOf(event)"
+              [style.--cat-ink]="store.inkOf(event)"
+            >
               <div class="ev-head">
                 <h3 class="ev-title">{{ event.title }}</h3>
+                @if (store.categoryName(event); as category) {
+                  <span class="tag cat-tag">{{ category }}</span>
+                }
                 <span class="tag" [class]="'tag kind-' + kind(event)">
                   {{ event.shared ? (store.auth.isAdmin() ? 'Shared' : 'From admin') : 'Private' }}
                 </span>
@@ -47,7 +55,14 @@ import { IconComponent } from '../shared/icon.component';
 
               <div class="detail-row">
                 <app-icon name="clock" />
-                <div>{{ time(event.time) || 'All day' }}</div>
+                <div>
+                  @if (multi(event)) {
+                    {{ range(event) }}
+                    <small>{{ timeText(event) }}</small>
+                  } @else {
+                    {{ timeText(event) }}
+                  }
+                </div>
               </div>
               @if (event.location) {
                 <div class="detail-row">
@@ -73,7 +88,7 @@ import { IconComponent } from '../shared/icon.component';
 
               @if (confirmingId() === event.id) {
                 <div class="confirm">
-                  <span>Delete this utsav?</span>
+                  <span>Delete this event?</span>
                   <button class="btn btn-soft" (click)="confirmingId.set(null)">Cancel</button>
                   <button class="btn btn-danger" (click)="remove(event.id)">Delete</button>
                 </div>
@@ -95,12 +110,12 @@ import { IconComponent } from '../shared/icon.component';
               }
             </article>
           } @empty {
-            <p class="empty-note">No utsavs on this day yet.</p>
+            <p class="empty-note">No events on this day yet.</p>
           }
         </div>
 
         <button class="btn btn-primary wide" (click)="store.openNew(key)">
-          <app-icon name="add" /> Add utsav on this day
+          <app-icon name="add" /> Add event on this day
         </button>
       </section>
     }
@@ -121,10 +136,13 @@ export class DaySheetComponent {
   });
   protected readonly summary = computed(() => {
     const count = this.events().length;
-    return count ? `${count} ${count === 1 ? 'utsav' : 'utsavs'}` : 'Nothing planned';
+    return count ? `${count} ${count === 1 ? 'event' : 'events'}` : 'Nothing planned';
   });
 
   protected readonly kind = eventKind;
+  protected readonly multi = isMultiDay;
+  protected readonly range = rangeText;
+  protected readonly timeText = timeText;
   protected readonly time = formatTime;
   protected readonly shortDate = (key: string) =>
     parseYmd(key).toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short' });

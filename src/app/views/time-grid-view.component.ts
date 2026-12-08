@@ -8,9 +8,9 @@ import {
   viewChild,
 } from '@angular/core';
 import { CalendarStore } from '../core/calendar.store';
-import { WEEKDAYS, formatHour, formatTime } from '../date-utils';
-import { eventKind } from '../event-utils';
-import { UtsavEvent } from '../models';
+import { WEEKDAYS, formatHour } from '../date-utils';
+import { eventKind, timeText } from '../event-utils';
+import { CalendarEvent } from '../models';
 import { layoutDay } from './day-layout';
 
 /** Hour labels 1 am ... 11 pm (midnight has no label, like Google Calendar). */
@@ -44,7 +44,15 @@ const DEFAULT_SCROLL_HOUR = 7;
           @for (column of columns(); track column.day.key) {
             <div>
               @for (event of column.allDay; track event.id) {
-                <button [class]="'tg-chip kind-' + kind(event)" (click)="store.openEvent(event)">{{ event.title }}</button>
+                <button
+                  [class]="'tg-chip kind-' + kind(event)"
+                  [class.has-cat]="!!store.colorOf(event)"
+                  [style.--cat]="store.colorOf(event)"
+                  [style.--cat-ink]="store.inkOf(event)"
+                  (click)="store.openEvent(event)"
+                >
+                  {{ event.title }}
+                </button>
               }
             </div>
           }
@@ -64,7 +72,11 @@ const DEFAULT_SCROLL_HOUR = 7;
               @for (item of column.items; track item.event.id) {
                 <button
                   [class]="'tg-ev kind-' + kind(item.event)"
+                  [class.has-cat]="!!store.colorOf(item.event)"
+                  [style.--cat]="store.colorOf(item.event)"
+                  [style.--cat-ink]="store.inkOf(item.event)"
                   [style.--start]="item.start"
+                  [style.--len]="item.length"
                   [style.--lane]="item.lane"
                   [style.--lanes]="item.lanes"
                   (click)="open($event, item.event)"
@@ -92,7 +104,12 @@ export class TimeGridViewComponent {
   protected readonly columns = computed(() =>
     this.store.gridDays().map((day) => {
       const events = this.store.eventsOn(day.key);
-      return { day, allDay: events.filter((e) => !e.time), items: layoutDay(events) };
+      return {
+        day,
+        // Untimed events, and the later days of a multi-day event, sit in the all-day row.
+        allDay: events.filter((e) => !e.time || e.date !== day.key),
+        items: layoutDay(events, day.key),
+      };
     }),
   );
 
@@ -104,9 +121,9 @@ export class TimeGridViewComponent {
 
   protected weekday = (date: Date) => WEEKDAYS[date.getDay()];
   protected hourLabel = formatHour;
-  protected timeLabel = (event: UtsavEvent) => formatTime(event.time);
+  protected timeLabel = (event: CalendarEvent) => timeText(event);
 
-  protected open(domEvent: Event, event: UtsavEvent): void {
+  protected open(domEvent: Event, event: CalendarEvent): void {
     domEvent.stopPropagation(); // do not also trigger "create at this time"
     this.store.openEvent(event);
   }

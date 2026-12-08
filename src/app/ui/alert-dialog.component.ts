@@ -4,7 +4,7 @@ import { IconComponent } from '../shared/icon.component';
 
 const MAX_ITEMS = 8;
 
-/** A centred warning the person has to acknowledge, e.g. "this utsav already exists". */
+/** A centred warning the person has to acknowledge, e.g. "this event already exists". */
 @Component({
   selector: 'app-alert-dialog',
   standalone: true,

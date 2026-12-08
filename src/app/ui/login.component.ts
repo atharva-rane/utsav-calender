@@ -16,7 +16,7 @@ import { IconComponent } from '../shared/icon.component';
       <form class="login-card" (ngSubmit)="submit()" novalidate>
         <span class="brand-mark"><app-icon name="event" /></span>
         <h1 class="login-title">Utsav Calendar</h1>
-        <p class="login-sub">Sign in to see and manage utsavs.</p>
+        <p class="login-sub">Sign in to see and manage events.</p>
 
         @if (auth.notice()) {
           <p class="notice" role="status">{{ auth.notice() }}</p>

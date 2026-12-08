@@ -10,9 +10,9 @@ import {
   viewChild,
 } from '@angular/core';
 import { CalendarStore } from '../core/calendar.store';
-import { WEEKDAYS, formatTime, startOfMonth } from '../date-utils';
-import { eventKind } from '../event-utils';
-import { UtsavEvent } from '../models';
+import { WEEKDAYS, startOfMonth } from '../date-utils';
+import { eventKind, isMultiDay, rangeText, timeText } from '../event-utils';
+import { CalendarEvent } from '../models';
 import { buildSchedule } from './schedule-builder';
 
 @Component({
@@ -44,9 +44,14 @@ import { buildSchedule } from './schedule-builder';
 
                 <div class="s-events">
                   @for (event of day.events; track event.id) {
-                    <button [class]="'s-pill kind-' + kind(event)" (click)="store.openEvent(event)">
+                    <button
+                      [class]="'s-pill kind-' + kind(event)"
+                      [class.has-cat]="!!store.colorOf(event)"
+                      [style.--cat]="store.colorOf(event)"
+                      (click)="store.openEvent(event)"
+                    >
                       <span class="s-title">{{ event.title }}</span>
-                      @if (details(event); as text) {
+                      @if (details(event, day.key); as text) {
                         <small>{{ text }}</small>
                       }
                     </button>
@@ -59,7 +64,7 @@ import { buildSchedule } from './schedule-builder';
           <p class="empty-note">No weeks to show.</p>
         }
         @if (!month.count) {
-          <p class="empty-note slim">No utsavs this month.</p>
+          <p class="empty-note slim">No events this month.</p>
         }
       }
       <div class="sentinel" #sentinel></div>
@@ -102,8 +107,10 @@ export class ScheduleViewComponent {
   protected readonly kind = eventKind;
   protected weekday = (date: Date) => WEEKDAYS[date.getDay()];
 
-  /** Second line of a pill: "6:30 pm · Juhu Beach". */
-  protected details(event: UtsavEvent): string {
-    return [formatTime(event.time), event.location].filter(Boolean).join(' · ');
+  /** Second line of a pill: "6:30 pm · Juhu Beach", or the date range for multi-day events. */
+  protected details(event: CalendarEvent, dayKey: string): string {
+    const multi = isMultiDay(event);
+    const time = !event.time ? '' : multi && event.date !== dayKey ? '' : timeText(event);
+    return [multi ? rangeText(event) : '', time, event.location].filter(Boolean).join(' · ');
   }
 }

@@ -8,9 +8,10 @@ import {
 } from '@angular/core';
 import { CalendarStore } from '../core/calendar.store';
 import { formatLongDate, formatTime } from '../date-utils';
+import { isMultiDay, longRangeText, timeText } from '../event-utils';
 import { IconComponent } from '../shared/icon.component';
 
-/** Details sheet shown when an utsav is tapped in Schedule, Day, Week or search results. */
+/** Details sheet shown when an event is tapped in Schedule, Day, Week or search results. */
 @Component({
   selector: 'app-event-detail',
   standalone: true,
@@ -19,7 +20,15 @@ import { IconComponent } from '../shared/icon.component';
   template: `
     @if (store.selected(); as event) {
       <div class="scrim show" (click)="close()"></div>
-      <section class="sheet" role="dialog" aria-modal="true" [attr.aria-label]="event.title">
+      <section
+        class="sheet"
+        [class.has-cat]="!!store.colorOf(event)"
+        [style.--cat]="store.colorOf(event)"
+        [style.--cat-ink]="store.inkOf(event)"
+        role="dialog"
+        aria-modal="true"
+        [attr.aria-label]="event.title"
+      >
         <div class="sheet-bar">
           <button class="icon-btn" (click)="close()" aria-label="Close">
             <app-icon name="close" />
@@ -41,7 +50,7 @@ import { IconComponent } from '../shared/icon.component';
 
         @if (confirming()) {
           <div class="confirm">
-            <span>Delete this utsav?</span>
+            <span>Delete this event?</span>
             <button class="btn btn-soft" (click)="confirming.set(false)">Cancel</button>
             <button class="btn btn-danger" (click)="store.deleteEvent(event.id)">Delete</button>
           </div>
@@ -49,6 +58,9 @@ import { IconComponent } from '../shared/icon.component';
 
         <h2 class="detail-title">{{ event.title }}</h2>
         <p class="detail-tag">
+          @if (store.categoryName(event); as category) {
+            <span class="tag cat-tag">{{ category }}</span>
+          }
           <span [class]="'tag kind-' + (event.shared ? 'shared' : 'mine')">
             {{ event.shared ? (store.auth.isAdmin() ? 'Shared with all users' : 'From admin') : 'Private to you' }}
           </span>
@@ -57,8 +69,8 @@ import { IconComponent } from '../shared/icon.component';
         <div class="detail-row">
           <app-icon name="clock" />
           <div>
-            {{ longDate(event.date) }}
-            <small>{{ time(event.time) || 'All day' }}</small>
+            {{ longRange(event) }}
+            <small>{{ timeText(event) }}{{ multi(event) && event.time ? ' (first day)' : '' }}</small>
           </div>
         </div>
 
@@ -104,6 +116,9 @@ export class EventDetailComponent {
   );
 
   protected readonly longDate = formatLongDate;
+  protected readonly longRange = longRangeText;
+  protected readonly timeText = timeText;
+  protected readonly multi = isMultiDay;
   protected readonly time = formatTime;
   protected readonly timesOf = (items: { remind_time: string }[]) =>
     items.map((item) => formatTime(item.remind_time)).join(', ');

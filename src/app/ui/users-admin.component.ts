@@ -93,7 +93,7 @@ interface UserForm {
               (click)="form.role = 'user'"
             >
               Member
-              <small>Adds utsavs and sets own reminders</small>
+              <small>Adds events and sets own reminders</small>
             </button>
             <button
               type="button"

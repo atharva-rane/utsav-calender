@@ -8,10 +8,10 @@ import {
   startOfWeek,
   toYmd,
 } from '../date-utils';
-import { Day, UtsavEvent } from '../models';
+import { Day, CalendarEvent } from '../models';
 
 export interface ScheduleDay extends Day {
-  events: UtsavEvent[];
+  events: CalendarEvent[];
 }
 export interface ScheduleWeek {
   key: string;
@@ -23,7 +23,7 @@ export interface ScheduleMonth {
   title: string;
   season: string;
   weeks: ScheduleWeek[];
-  /** How many utsavs this month's weeks contain. */
+  /** How many events this month's weeks contain. */
   count: number;
 }
 
@@ -34,7 +34,7 @@ export interface ScheduleMonth {
 export function buildSchedule(
   firstMonth: Date,
   monthCount: number,
-  eventsByDay: Record<string, UtsavEvent[]>,
+  eventsByDay: Record<string, CalendarEvent[]>,
 ): ScheduleMonth[] {
   return Array.from({ length: monthCount }, (_, index) => {
     const month = addMonths(firstMonth, index);

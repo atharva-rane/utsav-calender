@@ -12,11 +12,12 @@ import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { catchError, debounceTime, distinctUntilChanged, map, of, switchMap, tap } from 'rxjs';
 import { CalendarStore } from '../core/calendar.store';
-import { formatTime, parseYmd } from '../date-utils';
-import { UtsavEvent } from '../models';
+import { parseYmd } from '../date-utils';
+import { isMultiDay, rangeText, timeText } from '../event-utils';
+import { CalendarEvent } from '../models';
 import { IconComponent } from '../shared/icon.component';
 
-/** Full-screen search by utsav name across all dates. */
+/** Full-screen search by event name across all dates. */
 @Component({
   selector: 'app-search-overlay',
   standalone: true,
@@ -32,8 +33,8 @@ import { IconComponent } from '../shared/icon.component';
           <input
             #box
             class="search-input"
-            type="search"
-            placeholder="Search utsavs"
+            type="text"
+            placeholder="Search events"
             [ngModel]="query()"
             (ngModelChange)="query.set($event)"
             autocomplete="off"
@@ -48,7 +49,12 @@ import { IconComponent } from '../shared/icon.component';
 
         <div class="search-results">
           @for (event of results(); track event.id) {
-            <button [class]="'result kind-' + (event.shared ? 'shared' : 'mine')" (click)="store.showSearchResult(event)">
+            <button
+              [class]="'result kind-' + (event.shared ? 'shared' : 'mine')"
+              [class.has-cat]="!!store.colorOf(event)"
+              [style.--cat]="store.colorOf(event)"
+              (click)="store.showSearchResult(event)"
+            >
               <span class="result-date">
                 <small>{{ month(event) }}</small>
                 <b>{{ day(event) }}</b>
@@ -62,9 +68,9 @@ import { IconComponent } from '../shared/icon.component';
             @if (busy()) {
               <p class="empty">Searching…</p>
             } @else if (query().trim()) {
-              <p class="empty">No utsavs found</p>
+              <p class="empty">No events found</p>
             } @else {
-              <p class="empty">Type the name of an utsav</p>
+              <p class="empty">Type the name of an event</p>
             }
           }
         </div>
@@ -87,12 +93,12 @@ export class SearchOverlayComponent {
       tap((text) => this.busy.set(!!text)),
       switchMap((text) =>
         text
-          ? this.store.search(text).pipe(catchError(() => of([] as UtsavEvent[])))
-          : of([] as UtsavEvent[]),
+          ? this.store.search(text).pipe(catchError(() => of([] as CalendarEvent[])))
+          : of([] as CalendarEvent[]),
       ),
       tap(() => this.busy.set(false)),
     ),
-    { initialValue: [] as UtsavEvent[] },
+    { initialValue: [] as CalendarEvent[] },
   );
 
   constructor() {
@@ -108,13 +114,13 @@ export class SearchOverlayComponent {
     this.store.searchOpen.set(false);
   }
 
-  protected month = (e: UtsavEvent) =>
+  protected month = (e: CalendarEvent) =>
     parseYmd(e.date).toLocaleDateString('en', { month: 'short', year: 'numeric' });
-  protected day = (e: UtsavEvent) => parseYmd(e.date).getDate();
-  protected details = (e: UtsavEvent) =>
+  protected day = (e: CalendarEvent) => parseYmd(e.date).getDate();
+  protected details = (e: CalendarEvent) =>
     [
-      parseYmd(e.date).toLocaleDateString('en', { weekday: 'short' }),
-      formatTime(e.time) || 'All day',
+      isMultiDay(e) ? rangeText(e) : parseYmd(e.date).toLocaleDateString('en', { weekday: 'short' }),
+      timeText(e),
       e.location,
     ]
       .filter(Boolean)

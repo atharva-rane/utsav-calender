@@ -2,14 +2,18 @@ import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@ang
 import { FormsModule } from '@angular/forms';
 import { CalendarStore } from '../core/calendar.store';
 import { UploadsStore } from '../core/uploads.store';
-import { formatTime, parseYmd } from '../date-utils';
+import { parseYmd } from '../date-utils';
+import { isMultiDay, rangeText, timeText } from '../event-utils';
 import { UploadBatch, UploadResult, UploadedEvent } from '../models';
 import { IconComponent } from '../shared/icon.component';
 
 interface RowForm {
   title: string;
   date: string;
+  end_date: string;
   time: string;
+  end_time: string;
+  category_id: number | null;
   location: string;
   description: string;
 }
@@ -41,9 +45,11 @@ interface RowForm {
         <section class="card">
           <h2 class="card-title"><app-icon name="upload" /> Upload an Excel file</h2>
           <p class="hint">
-            Columns: <b>title, date</b> (YYYY-MM-DD), <b>time, description, location</b>. If an utsav
-            with the same name already exists on the same date it is not added again, and you are
-            told which ones.
+            Columns: <b>title, date</b> (YYYY-MM-DD), <b>time, description, location</b>. Optional:
+            <b>end date</b> (for an event that lasts several days), <b>end time</b> and
+            <b>category</b> (the name of a category from Settings, e.g. Holiday). If an event with
+            the same name already exists on the same date it is not added again, and you are told
+            which ones.
           </p>
           <label class="btn btn-primary wide upload-btn" [class.is-busy]="uploads.uploading()">
             <app-icon name="upload" />
@@ -75,7 +81,7 @@ interface RowForm {
                 <span class="batch-title">
                   <b>{{ batch.filename }}</b>
                   <small>
-                    {{ batch.events.length }} {{ batch.events.length === 1 ? 'utsav' : 'utsavs' }} ·
+                    {{ batch.events.length }} {{ batch.events.length === 1 ? 'event' : 'events' }} ·
                     uploaded {{ uploaded(batch) }}
                   </small>
                 </span>
@@ -86,7 +92,7 @@ interface RowForm {
             @if (confirmBatch() === batch.id) {
               <div class="confirm">
                 <span>
-                  Delete “{{ batch.filename }}” and its {{ batch.events.length }} utsavs from
+                  Delete “{{ batch.filename }}” and its {{ batch.events.length }} events from
                   everyone's calendar?
                 </span>
                 <button class="btn btn-soft" (click)="confirmBatch.set(null)">Cancel</button>
@@ -109,14 +115,43 @@ interface RowForm {
                         Title
                         <input name="t{{ event.id }}" [(ngModel)]="form.title" maxlength="200" />
                       </label>
+                      <label class="stack">
+                        Category
+                        <select name="c{{ event.id }}" [(ngModel)]="form.category_id">
+                          <option [ngValue]="null">No category</option>
+                          @for (category of store.categories(); track category.id) {
+                            <option [ngValue]="category.id">{{ category.name }}</option>
+                          }
+                        </select>
+                      </label>
                       <div class="grid-2">
                         <label class="stack">
-                          Date
+                          From
                           <input type="date" name="d{{ event.id }}" [(ngModel)]="form.date" />
                         </label>
                         <label class="stack">
+                          To <span class="optional">(empty = one day)</span>
+                          <input
+                            type="date"
+                            name="ed{{ event.id }}"
+                            [(ngModel)]="form.end_date"
+                            [min]="form.date"
+                          />
+                        </label>
+                      </div>
+                      <div class="grid-2">
+                        <label class="stack">
                           Time <span class="optional">(empty = all day)</span>
                           <input type="time" name="h{{ event.id }}" [(ngModel)]="form.time" />
+                        </label>
+                        <label class="stack">
+                          End time <span class="optional">(optional)</span>
+                          <input
+                            type="time"
+                            name="et{{ event.id }}"
+                            [(ngModel)]="form.end_time"
+                            [disabled]="!form.time"
+                          />
                         </label>
                       </div>
                       <label class="stack">
@@ -144,13 +179,18 @@ interface RowForm {
                         <small>{{ month(event.date) }}</small>
                       </div>
                       <div class="up-main">
-                        <b>{{ event.title }}</b>
+                        <b>
+                          @if (store.colorOf(event); as color) {
+                            <i class="swatch up-swatch" [style.background]="color"></i>
+                          }
+                          {{ event.title }}
+                        </b>
                         <small>{{ details(event) }}</small>
                       </div>
 
                       @if (confirmRow() === event.id) {
                         <div class="up-confirm">
-                          <span>Delete this utsav?</span>
+                          <span>Delete this event?</span>
                           <button class="btn btn-soft small" (click)="confirmRow.set(null)">No</button>
                           <button class="btn btn-danger small" (click)="removeRow(event)">Delete</button>
                         </div>
@@ -170,7 +210,7 @@ interface RowForm {
                     </div>
                   }
                 } @empty {
-                  <p class="empty-note slim">All utsavs of this file were removed.</p>
+                  <p class="empty-note slim">All events of this file were removed.</p>
                 }
               </div>
             }
@@ -186,7 +226,7 @@ interface RowForm {
 })
 export class UploadsAdminComponent implements OnInit {
   protected readonly uploads = inject(UploadsStore);
-  private readonly store = inject(CalendarStore);
+  protected readonly store = inject(CalendarStore);
 
   protected form: RowForm = this.blank();
   protected readonly open = signal<Set<number>>(new Set());
@@ -231,10 +271,16 @@ export class UploadsAdminComponent implements OnInit {
   /** Tell the admin what was added, and warn about anything that already existed. */
   private report(result: UploadResult): void {
     const extra = result.skipped ? ` ${result.skipped} rows were not valid and were ignored.` : '';
+    const unknown = result.unknown_categories ?? [];
+    const unknownNote = unknown.length
+      ? ` These categories do not exist yet, so their events were added without a colour: ${unknown.join(', ')}. Add them in Settings and set the category on those events.`
+      : '';
 
     if (!result.duplicates.length) {
-      this.store.say(`${result.imported} ${result.imported === 1 ? 'utsav' : 'utsavs'} added`);
-      if (extra) this.store.alert('Some rows were ignored', extra.trim());
+      this.store.say(`${result.imported} ${result.imported === 1 ? 'event' : 'events'} added`);
+      if (extra || unknownNote) {
+        this.store.alert('Please check', (extra + unknownNote).trim());
+      }
       return;
     }
 
@@ -243,10 +289,10 @@ export class UploadsAdminComponent implements OnInit {
     );
     const count = result.duplicates.length;
     this.store.alert(
-      result.imported ? 'Some utsavs already exist' : 'Nothing was added',
+      result.imported ? 'Some events already exist' : 'Nothing was added',
       (result.imported
         ? `${result.imported} added. ${count} skipped because the same name already exists on that date.`
-        : `All ${count} utsavs in this file already exist (same name on the same date).`) + extra,
+        : `All ${count} events in this file already exist (same name on the same date).`) + extra + unknownNote,
       items,
     );
   }
@@ -281,10 +327,11 @@ export class UploadsAdminComponent implements OnInit {
     parseYmd(key).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' });
 
   protected details(event: UploadedEvent): string {
-    const weekday = parseYmd(event.date).toLocaleDateString('en', { weekday: 'short' });
-    return [weekday, event.time ? formatTime(event.time) : 'All day', event.location]
-      .filter(Boolean)
-      .join(' · ');
+    const when = isMultiDay(event)
+      ? rangeText(event)
+      : parseYmd(event.date).toLocaleDateString('en', { weekday: 'short' });
+    const category = this.store.categories().find((c) => c.id === event.category_id)?.name;
+    return [when, timeText(event), event.location, category].filter(Boolean).join(' · ');
   }
 
   // ---------- edit / delete a row ----------
@@ -293,6 +340,9 @@ export class UploadsAdminComponent implements OnInit {
     this.form = {
       title: event.title,
       date: event.date,
+      end_date: event.end_date ?? '',
+      end_time: event.end_time ?? '',
+      category_id: event.category_id,
       time: event.time ?? '',
       location: event.location ?? '',
       description: event.description ?? '',
@@ -305,6 +355,15 @@ export class UploadsAdminComponent implements OnInit {
   protected async saveRow(event: UploadedEvent): Promise<void> {
     if (!this.form.title.trim()) return this.editError.set('Add a title.');
     if (!this.form.date) return this.editError.set('Pick a date.');
+    const f = this.form;
+    if (f.end_date && f.end_date < f.date) {
+      return this.editError.set('The end date cannot be before the start date.');
+    }
+    if (f.end_date === f.date) f.end_date = '';
+    if (!f.time) f.end_time = '';
+    if (f.end_time && !f.end_date && f.end_time <= f.time) {
+      return this.editError.set('The end time must be after the start time.');
+    }
 
     this.busy.set(true);
     this.editError.set('');
@@ -314,7 +373,7 @@ export class UploadsAdminComponent implements OnInit {
         title: this.form.title.trim(),
       });
       this.editingId.set(null);
-      this.store.say('Utsav updated');
+      this.store.say('Event updated');
     } catch (error) {
       this.store.fail(error); // a clash shows the "already exists" alert
     } finally {
@@ -326,7 +385,7 @@ export class UploadsAdminComponent implements OnInit {
     this.confirmRow.set(null);
     try {
       await this.uploads.removeEvent(event.id);
-      this.store.say('Utsav deleted');
+      this.store.say('Event deleted');
     } catch (error) {
       this.store.fail(error);
     }
@@ -343,6 +402,15 @@ export class UploadsAdminComponent implements OnInit {
   }
 
   private blank(): RowForm {
-    return { title: '', date: '', time: '', location: '', description: '' };
+    return {
+      title: '',
+      date: '',
+      end_date: '',
+      time: '',
+      end_time: '',
+      category_id: null,
+      location: '',
+      description: '',
+    };
   }
 }

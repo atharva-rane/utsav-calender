@@ -63,6 +63,10 @@ const VIEWS = [
           <app-icon name="upload" />
           <span>Manage uploads</span>
         </button>
+        <button class="nav" [class.active]="store.section() === 'settings'" (click)="openSettings()">
+          <app-icon name="settings" />
+          <span>Settings</span>
+        </button>
       }
 
       <div class="drawer-foot">
@@ -102,6 +106,11 @@ export class DrawerComponent {
 
   protected openUploads(): void {
     this.store.section.set('uploads');
+    this.close();
+  }
+
+  protected openSettings(): void {
+    this.store.section.set('settings');
     this.close();
   }
 

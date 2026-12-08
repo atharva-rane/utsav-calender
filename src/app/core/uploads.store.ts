@@ -52,7 +52,10 @@ export class UploadsStore {
       id: saved.id,
       title: saved.title,
       date: saved.date,
+      end_date: saved.end_date,
       time: saved.time,
+      end_time: saved.end_time,
+      category_id: saved.category_id,
       location: saved.location,
       description: saved.description,
     };

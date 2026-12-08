@@ -21,7 +21,7 @@
   --primary-soft: #ebe9fc;
   --on-primary-soft: #352f96;
 
-  /* Two kinds of utsav: the admin's shared schedule (indigo) and your private ones (teal) */
+  /* Two kinds of event: the admin's shared schedule (indigo) and your private ones (teal) */
   --shared: #5b54d6;
   --shared-tint: #ecebfd;
   --shared-ink: #322c8f;
@@ -72,6 +72,13 @@
   --ev-bg: var(--mine-tint);
   --ev-ink: var(--mine-ink);
   --ev-bar: var(--mine);
+}
+
+/* An event with a category takes that colour (set inline as --cat). */
+.has-cat {
+  --ev-bar: var(--cat);
+  --ev-bg: color-mix(in srgb, var(--cat) 22%, #fff);
+  --ev-ink: color-mix(in srgb, var(--cat) 38%, #1d1a33);
 }
 
 /* ---------- 2. Base ---------- */
@@ -170,6 +177,7 @@ app-schedule-view,
 app-time-grid-view,
 app-users-admin,
 app-uploads-admin,
+app-settings-admin,
 app-login {
   display: flex;
   flex-direction: column;
@@ -398,19 +406,30 @@ app-alert-dialog {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: repeat(var(--rows, 6), minmax(0, 1fr));
   gap: 5px;
   padding: 0 8px 8px;
 }
 
+/* One week: a row of 7 day cells with the event strips laid over them (Google Calendar style) */
+.m-week {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: 30px repeat(var(--lanes, 3), 20px) minmax(15px, 1fr);
+  column-gap: 5px;
+  min-height: 0;
+}
+
 .m-cell {
   position: relative;
+  grid-row: 1 / -1;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   min-width: 0;
-  padding: 5px 3px 4px;
+  padding: 3px 3px 0;
   overflow: hidden;
   border-radius: var(--r-ctl);
   background: var(--cell);
@@ -431,7 +450,7 @@ app-alert-dialog {
 }
 .m-cell.today {
   box-shadow:
-    inset 0 0 0 1.5px var(--accent),
+    inset 0 0 0 2px var(--accent),
     var(--shadow-sm);
 }
 
@@ -445,33 +464,66 @@ app-alert-dialog {
   font-weight: 600;
   line-height: 27px;
 }
+.m-cell .num {
+  width: 24px;
+  height: 24px;
+  margin-bottom: 0;
+  line-height: 24px;
+}
 .num.today {
   background: var(--accent);
   color: var(--on-accent);
 }
 
-.m-chip {
-  display: block;
-  margin-top: 2px;
-  padding: 0 5px;
+/* An event strip. Taps pass through to the day underneath, which opens the day sheet. */
+.m-seg {
+  position: relative;
+  z-index: 1;
+  align-self: center;
+  height: 18px;
+  margin: 0 3px;
+  padding: 0 7px;
   overflow: hidden;
-  border-radius: 5px;
+  border-radius: 6px;
   background: var(--ev-bg);
-  box-shadow: inset 2.5px 0 0 var(--ev-bar);
+  box-shadow: inset 3px 0 0 var(--ev-bar);
   color: var(--ev-ink);
   font-size: 11px;
-  font-weight: 600;
-  line-height: 17px;
+  font-weight: 700;
+  line-height: 18px;
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+  pointer-events: none;
+}
+/* Coloured by its category: a solid strip in the category colour */
+.m-seg.has-cat {
+  background: var(--cat);
+  box-shadow: none;
+  color: var(--cat-ink);
+}
+/* The event goes on into the neighbouring week: square off that end so it reads as one strip */
+.m-seg.from-prev {
+  margin-left: 0;
+  padding-left: 9px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.m-seg.to-next {
+  margin-right: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
 }
 .m-more {
-  margin-top: 2px;
+  position: relative;
+  z-index: 1;
+  align-self: start;
+  padding: 0 7px;
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--text-2);
   white-space: nowrap;
+  pointer-events: none;
 }
 
 /* ---------- 5. Time grid (day / 3 days / week) ---------- */
@@ -588,7 +640,7 @@ app-alert-dialog {
   top: calc(var(--hour) * var(--start) / 60 + 1px);
   left: calc(100% / var(--lanes) * var(--lane) + 2px);
   width: calc(100% / var(--lanes) - 4px);
-  height: calc(var(--hour) - 4px);
+  height: calc(var(--hour) * var(--len, 60) / 60 - 4px);
   padding: 4px 6px;
   overflow: hidden;
   border-radius: 8px;
@@ -981,7 +1033,7 @@ hr {
   white-space: pre-wrap;
 }
 
-/* Day sheet: one card per utsav */
+/* Day sheet: one card per event */
 .day-list {
   display: grid;
   gap: 12px;
@@ -1356,7 +1408,7 @@ hr {
   .sheet:not(.full)::before {
     display: none;
   }
-  .m-chip {
+  .m-seg {
     font-size: 12px;
   }
 }
@@ -1878,45 +1930,23 @@ hr {
   display: none;
 }
 
-/* Month: coloured days */
-.m-cell.has-shared {
-  background: var(--shared-tint);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--shared) 24%, transparent);
+/* Month legend */
+.swatch {
+  display: inline-block;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  background: var(--ev-bar);
 }
-.m-cell.has-mine {
-  background: var(--mine-tint);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mine) 26%, transparent);
+.swatch.big {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
 }
-.m-cell.has-both {
-  background: linear-gradient(135deg, var(--shared-tint) 62%, var(--mine-tint) 62%);
-}
-.m-cell.has-shared .num {
-  color: var(--shared-ink);
-  font-weight: 700;
-}
-.m-cell.has-mine .num {
-  color: var(--mine-ink);
-  font-weight: 700;
-}
-.m-cell.has-shared .num.today,
-.m-cell.has-mine .num.today {
-  color: var(--on-accent);
-}
-.m-cell.has-shared .m-chip,
-.m-cell.has-mine .m-chip {
-  background: rgba(255, 255, 255, 0.78);
-}
-.m-cell.today {
-  box-shadow:
-    inset 0 0 0 2px var(--accent),
-    var(--shadow-sm);
-}
-.m-dots {
-  display: flex;
-  justify-content: center;
-  gap: 3px;
-  margin-top: auto;
-  padding-top: 3px;
+.swatch.none {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--line);
 }
 .dot {
   display: inline-block;
@@ -1924,10 +1954,6 @@ hr {
   height: 8px;
   border-radius: 50%;
   background: var(--ev-bar);
-}
-.m-dots .dot {
-  width: 6px;
-  height: 6px;
 }
 
 .m-legend {
@@ -2267,7 +2293,6 @@ hr {
   }
   .tg-ev:hover,
   .s-pill:hover,
-  .m-chip:hover,
   .btn:hover:not(:disabled),
   .slot:hover:not(:disabled) {
     filter: brightness(0.97);
@@ -2480,4 +2505,245 @@ hr {
 .alert-box .alert-more {
   margin-top: 8px;
   font-size: 13px;
+}
+
+/* ==========================================================================
+   Categories, date ranges and the colour-coding settings
+   ========================================================================== */
+
+/* Search: the box has its own clear button, so hide any built-in one (no double cross) */
+.search-input::-webkit-search-cancel-button,
+.search-input::-webkit-search-decoration,
+.search-input::-webkit-search-results-button,
+.search-input::-webkit-search-results-decoration {
+  display: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.search-input::-ms-clear {
+  display: none;
+}
+
+/* Month legend */
+.legend-cat {
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* A little coloured dot in front of a category name */
+.cat-tag::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--ev-bar);
+}
+.detail-tag {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ev-head .cat-tag {
+  margin: 3px 0 0;
+}
+.ev-head {
+  flex-wrap: wrap;
+}
+
+/* Details sheet and day-sheet cards: a bar in the category colour */
+.sheet.has-cat .detail-title {
+  margin-left: 18px;
+  padding-left: 12px;
+  border-radius: 3px;
+  box-shadow: inset 5px 0 0 var(--cat);
+}
+.result.has-cat .result-date b {
+  color: var(--ev-ink);
+}
+.result.has-cat {
+  box-shadow: inset 4px 0 0 var(--ev-bar);
+}
+
+/* Event editor: date/time labels and the category picker */
+.field .lbl {
+  flex: none;
+  width: 52px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.range-note {
+  margin: 0;
+  padding: 6px 10px 10px 60px;
+}
+.cat-field {
+  position: relative;
+  z-index: 3;
+}
+.cat-pick {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.cat-trigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  text-align: left;
+}
+.cat-trigger .placeholder {
+  color: var(--text-2);
+}
+.cat-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: -8px;
+  right: -4px;
+  z-index: 5;
+  max-height: 280px;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.cat-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px;
+  border-radius: 10px;
+  text-align: left;
+  font-weight: 600;
+}
+.cat-option .swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+}
+.cat-option app-icon {
+  color: var(--primary);
+}
+.cat-empty {
+  padding: 12px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+/* Settings (admin) */
+.setting-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 4px 2px;
+  text-align: left;
+}
+.setting-row b {
+  display: block;
+  font-size: 17px;
+}
+.setting-row small {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.setting-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--primary-soft);
+  color: var(--on-primary-soft);
+}
+.cat-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--line);
+}
+.cat-row:last-of-type {
+  border-bottom: 0;
+}
+
+/* The colour palette */
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+.sw {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  min-height: 40px;
+  border-radius: 12px;
+  background: var(--sw);
+  color: var(--sw-ink);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06);
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s;
+}
+.sw app-icon {
+  width: 22px;
+  height: 22px;
+}
+.sw.on {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--sw);
+  transform: scale(1.04);
+}
+.sw.taken {
+  opacity: 0.28;
+  cursor: not-allowed;
+}
+.sw:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+@media (hover: hover) {
+  .sw:hover:not(:disabled) {
+    transform: scale(1.08);
+  }
+  .cat-option:hover {
+    background: var(--surface-2);
+  }
+  .setting-row:hover .setting-icon {
+    filter: brightness(0.97);
+  }
+}
+
+/* Uploads list: category dot before the title; select boxes look like the other inputs */
+.up-swatch {
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 3px;
+}
+.stack select {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 12px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-ctl);
+  background: var(--surface);
+  font: inherit;
+}
+.stack select:focus {
+  border-color: var(--primary);
+  outline: 0;
 }
